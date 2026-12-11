@@ -81,6 +81,14 @@ main{padding:12px 12px 0;max-width:760px;margin:0 auto}
 .thumbs .env{position:relative}
 .thumbs .env::after{content:"✓";position:absolute;right:3px;bottom:3px;background:var(--ok);color:#fff;font-size:11px;border-radius:999px;width:18px;height:18px;display:flex;align-items:center;justify-content:center}
 .fg-btns{display:flex;gap:8px}
+.campo.falta input,.campo.falta select,.campo.falta textarea{border-color:#c62828;box-shadow:0 0 0 2px rgba(198,40,40,.18)}
+.fotogrupo.falta{border:2px solid #c62828;border-radius:10px;padding:6px}
+.pendencias{background:#fdecea;border:1px solid #e57373;border-radius:10px;padding:10px 12px;margin:10px 0}
+.pendencias h4{margin:0 0 6px;color:#b71c1c;font-size:14px}
+.pendencias a{display:block;color:#b71c1c;text-decoration:underline;padding:3px 0;font-size:14px}
+.fg-head .cnt.min-ok{color:#2e7d32}.fg-head .cnt.min-falta{color:#c62828;font-weight:700}
+.painel-envio{background:var(--card);border:1px solid var(--borda);border-radius:10px;padding:10px 12px;margin-top:8px;font-size:13px}
+.painel-envio .progresso{margin-top:6px}
 .thumbs .vid{position:relative}
 .thumbs .vid i{position:absolute;left:3px;bottom:3px;background:rgba(0,0,0,.7);color:#fff;font-size:11px;font-style:normal;border-radius:6px;padding:1px 5px}
 .modal video{max-width:100%;max-height:70vh;border-radius:8px;background:#000}
@@ -139,11 +147,12 @@ kbd{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:
   </header>
   <main>
     <button id="btn-nova" class="btn pri bloco" style="font-size:17px">＋ Nova vistoria</button>
+    <div id="painel-envio" class="painel-envio" style="display:none"></div>
     <div id="lista" style="margin-top:12px"></div>
   </main>
   <div class="rodape"><div class="inner">
     <div class="status-sync" id="status-sync"></div>
-    <button id="btn-sync" class="btn acc peq">Enviar agora</button>
+    <button id="btn-sync" class="btn acc">⇧ Enviar todas as prontas</button>
   </div></div>
 </section>
 
@@ -215,7 +224,7 @@ kbd{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:
 
 <script>
 'use strict';
-const APP_VERSAO = '1.7.0';
+const APP_VERSAO = '1.9.0';
 
 /* ====================== DEFINIÇÕES (espelham a ficha em papel) ====================== */
 const ESTADO_CIVIL = ['', 'Solteiro(a)', 'Casado(a)', 'União estável', 'Divorciado(a)', 'Separado(a)', 'Viúvo(a)'];
@@ -243,19 +252,22 @@ const CONFIANCA = ['', 'Alta', 'Média', 'Baixa'];
 const ESTADO_EQUIP = ['', 'Íntegro / sem sinais', 'Com trinca, furo ou remendo', 'Derretido / queimado', 'Não foi possível avaliar'];
 const ESTADO_ITEM = ['', 'Destruído', 'Danificado', 'Intacto', 'Não tinha'];
 const BENS_INCENDIO = [['estrutura','Estrutura da estufa (paredes, telhado, piso)'],['fornalha','Fornalha'],['chamine','Chaminé e canos de calor'],['ventilador','Ventilador(es) e motor(es)'],['controlador','Controlador / painel / sensores'],['eletrica','Quadro elétrico e fiação'],['grampos','Grampos'],['varas','Varas / estaleiros / gaiolas'],['lenha','Lenha / pellet estocados'],['paiol','Paiol / varanda anexa'],['outros','Outros (descrever na observação)']];
+const GRADES_MAX_NORMAL = 150;   // v1.9: acima disso o app pede confirmação (estufa convencional)
 const FUMAGEIRAS = ['BAT / Souza Cruz', 'Philip Morris', 'JTI', 'Alliance One', 'Universal Leaf', 'CTA', 'Premium Tabacos', 'Tabacos Marasca', 'Outra'];
 const fmtRS = (n) => (n === '' || n == null) ? '' : 'R$ ' + Number(n).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const temIncendio = () => !!V && (V.estufas || []).some(e => e.incendio === 'Sim');
 const addDias = (iso, n) => { if (!iso) return ''; const d = new Date(iso + 'T12:00'); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; };
 const diasAte = (iso) => { if (!iso) return null; return Math.round((new Date(iso + 'T12:00') - new Date(hojeISO() + 'T12:00')) / 86400000); };
-const CAT_GERAL = [['externa','Estufa por fora'],['interior','Interior / sistema de secagem'],['carregamento','Carregamento / fumo em cura'],['sem-energia','Estufa sem energia (foto/vídeo datado)'],['descartado','Material descartado'],['termometro','Termômetro / painel'],['padrao-luz','Padrão de luz da estufa (c/ número visível)'],['com-tecnica','Foto com a técnica']];
+const CAT_GERAL = [['propriedade','Propriedade (sede, acesso e vista geral com as estufas)'],['externa','Estufa por fora'],['interior','Interior / sistema de secagem'],['carregamento','Carregamento / fumo em cura'],['sem-energia','Estufa sem energia (foto/vídeo datado)'],['descartado','Material descartado'],['termometro','Termômetro / painel'],['padrao-luz','Padrão de luz da estufa (c/ número visível)'],['com-tecnica','Foto com a técnica']];
 const CLASSES_FUMO = ['BO1','BO2','BO3','BR1','BR2','BR3','BL1','BL2','BK','TO1','TO2','TO3','TR1','TR2','TR3','TL1','TL2','TK','CO1','CO2','CO3','CR1','CR2','CR3','CL1','CL2','CK','X01','X02','X03','XR1','XR2','XR3','XL1','XL2','XK','G2','G3','N','SC','ST'];
-const DOCS = [['rg','RG'],['cpf','CPF'],['certidao-casamento','Certidão de casamento'],['comprovante-residencia','Comprovante de residência atual'],['nota-produtor','Nota de produtor / nota de fumo'],['declaracao-luz-cedida','Declaração de luz cedida'],['contrato-integracao','Contrato de integração'],['conta-energia','Conta de energia / identificação da UC'],['protocolo-copel','Protocolo(s) COPEL'],['fotos-videos-produtor','Fotos / vídeos feitos pelo produtor']];
+const DOCS = [['rg','RG'],['cpf','CPF'],['certidao-casamento','Certidão de casamento'],['comprovante-residencia','Comprovante de residência atual'],['nota-produtor','Nota de produtor / nota de fumo'],['declaracao-luz-cedida','Declaração de luz cedida (fotografar em cada evento de queda — seção 3)'],['contrato-integracao','Contrato de integração'],['conta-energia','Conta de energia / identificação da UC'],['protocolo-copel','Protocolo(s) COPEL'],['fotos-videos-produtor','Fotos / vídeos feitos pelo produtor']];
 const CAMPOS_ESTUFA = [
   ['modelo','Modelo / tipo','ex.: Carijó, convencional','text','lst-modelos'],
   ['fonteEnergia','Fonte de energia','elétrica / lenha / GLP','text','lst-fontes'],
   ['metragem','Metragem / dimensões','medidas em metros — anexar foto contemporânea da estufa','text'],
-  ['capacidadeTotal','Capacidade total','nº de estaleiros / grades da estufa','text'],
+  ['capacidadeTotal','Capacidade total (grades)','quantas grades a estufa comporta no total — ex.: 74','number'],
+  ['estaleiros','Quantidade de estaleiros','1, 2 ou 3','select'],
+  ['gradesPorEstaleiro','Grades por estaleiro','calculado: capacidade ÷ estaleiros','calc'],
   ['gradesCarregadas','Grades carregadas no evento','quantas estavam efetivamente carregadas','number'],
   ['dataCarregamento','Data do carregamento','','date'],
   ['quantidadeCarregadaKg','Quantidade carregada (kg)','total de fumo que estava sendo secado na estufa','number'],
@@ -291,6 +303,8 @@ function recalcularEstufa(i) {
   if (e.tipoEstufa === 'continua') { recalcularBoxes(e, i); return; }
   const kg = numVal(e.quantidadeCarregadaKg), gr = numVal(e.gradesCarregadas), pp = numVal(e.perdaTotalPct), dp = numVal(e.desclassPct);
   e.capacidadeMediaGrade = (kg != null && gr) ? r2(kg / gr) : '';
+  const cap = numVal(e.capacidadeTotal), nE = numVal(e.estaleiros); e.gradesPorEstaleiro = (cap && nE) ? Math.round(cap / nE * 10) / 10 : '';
+  { const el = $(`[data-calc="estufas.${i}.gradesPorEstaleiro"]`); if (el) el.innerHTML = e.gradesPorEstaleiro === '' ? '—' : `<b>${fmtNum(e.gradesPorEstaleiro)}</b> grades`; }
   e.perdaTotalKg = (kg != null && pp != null) ? r2(kg * pp / 100) : '';
   e.desclassKg = (kg != null && dp != null) ? r2(kg * dp / 100) : '';
   ['capacidadeMediaGrade', 'perdaTotalKg', 'desclassKg'].forEach(k => { const el = $(`[data-calc="estufas.${i}.${k}"]`); if (el) el.innerHTML = e[k] === '' ? '—' : `<b>${fmtNum(e[k])}</b> kg`; });
@@ -396,7 +410,7 @@ async function getCfg() { const c = await DB.get('config', 'cfg'); return c ? c.
 async function setCfg(v) { await DB.put('config', { k: 'cfg', v }); }
 
 /* ====================== MODELO ====================== */
-function novoEvento() { return { id: uuid(), dataInicio: '', horaInicio: '', dataRetorno: '', horaRetorno: '' }; }
+function novoEvento() { return { id: uuid(), dataInicio: '', horaInicio: '', dataRetorno: '', horaRetorno: '', obs: '' }; }
 function novaEstufa() { const e = { id: uuid(), condicoes: {}, tipoEstufa: 'convencional', geradorTem: '', geradorAcionado: '', geradorTempoMin: '', geradorSuficiente: '', geradorObs: '', boxesTotal: '', fornalha: '', controlador: '', fornalhaAcesa: '', folhasPorGrampo: FOLHAS_POR_GRAMPO_PADRAO, pesoFolha: { ...PESO_FOLHA_PADRAO }, boxes: [], incendio: '', fogo: novoFogo() }; CAMPOS_ESTUFA.forEach(c => e[c[0]] = ''); e.fonteEnergia = 'Elétrica'; return e; }
 // v1.6 — dados do incêndio de uma estufa
 function novoFogo() { return { data: '', hora: '', quemPercebeu: '', ondeEstava: '', quedaAntes: '', fogoNoRetorno: '', tempestade: '', outrosAparelhos: '', fornalhaAcesaFogo: '', ultimaAlimentacao: '', faseCura: '', controladorRegistro: '', origemLocal: '', origemDescricao: '', estadoFornalha: '', estadoCanos: '', estadoEletrico: '', disjuntorDesarmou: '', marcasArco: '', distanciaFolhasCanos: '', ultimaManutencao: '', idadeFiacao: '', instalacaoIndependente: '', combate: '', origemProvavel: '', confianca: '', fumoSecoTem: '', fumoSecoFardos: '', fumoSecoKg: '', fumoSecoClasse: '', fumoSecoClassificado: '', fumoSecoObs: '', estruturaMaterial: '', estruturaIdade: '', bens: {}, bensTotal: '', bensObs: '' }; }
@@ -448,7 +462,7 @@ function mostrar(id) { $$('.tela').forEach(t => t.classList.toggle('ativa', t.id
 $$('.voltar').forEach(b => b.onclick = () => irLista());
 $('#btn-config').onclick = () => abrirConfig();
 $('#btn-nova').onclick = async () => { const cfg = await getCfg(); const v = novaVistoria(cfg.vistoriador); await DB.put('vistorias', v); abrirVistoria(v.id); };
-$('#btn-sync').onclick = () => sincronizar(true);
+$('#btn-sync').onclick = () => sincronizar(true, true);
 async function irLista() { if (watchId != null) { navigator.geolocation.clearWatch(watchId); watchId = null; } clearTimeout(salvarTimer); await salvarAgora(); V = null; await renderLista(); mostrar('tela-lista'); }
 document.addEventListener('visibilitychange', () => { if (document.hidden && V) { clearTimeout(salvarTimer); salvarAgora(); } });
 
@@ -474,10 +488,11 @@ async function renderLista() {
   atualizarStatusSync(vs);
 }
 function atualizarStatusSync(vs) {
-  const pend = (vs || []).filter(v => v.status === 'pronta' || v.status === 'erro').length;
+  const prontas = (vs || []).filter(v => v.status === 'pronta').length, erros = (vs || []).filter(v => v.status === 'erro').length;
   const on = navigator.onLine;
-  $('#status-sync').innerHTML = `<span class="pt ${on ? 'on' : 'off'}"></span>${on ? 'Online' : 'Sem internet'} — <b>${pend}</b> pendente(s)${!on && pend ? '<br>envio automático quando houver sinal' : ''}${sincronizando ? `<br><b>Enviando ${sincronizar.pct || 0}%</b> — ${esc(sincronizar.msg || '')}` : ''}`;
-  $('#btn-sync').disabled = !on || sincronizando || !pend;
+  $('#status-sync').innerHTML = `<span class="pt ${on ? 'on' : 'off'}"></span>${on ? 'Online' : 'Sem internet'} — <b>${prontas}</b> pronta(s) para envio${erros ? ` · <span class="erro">${erros} com erro</span>` : ''}${!on && prontas ? '<br>envio automático quando houver sinal' : ''}${sincronizando ? `<br><b>Enviando ${ENV.atual} de ${ENV.total} · ${sincronizar.pct || 0}%</b>` : ''}`;
+  $('#btn-sync').textContent = sincronizando ? `Enviando ${ENV.atual} de ${ENV.total}…` : `⇧ Enviar todas as prontas${prontas ? ` (${prontas})` : ''}`;
+  $('#btn-sync').disabled = !on || sincronizando || !prontas;
 }
 window.addEventListener('online', () => { renderLista(); sincronizar(false); });
 window.addEventListener('offline', () => renderLista());
@@ -529,6 +544,15 @@ function marcarAlterada() {
   $('#v-salvo').textContent = 'salvando…';
   clearTimeout(salvarTimer);
   salvarTimer = setTimeout(salvarAgora, 400);
+  clearTimeout(marcarAlterada.tBtn); marcarAlterada.tBtn = setTimeout(atualizarBotaoConcluir, 500);
+}
+// v1.9 — atualiza o contador de obrigatórios no botão Concluir e remove o destaque dos itens já resolvidos
+function atualizarBotaoConcluir() {
+  if (!V || V.status !== 'rascunho') return;
+  const b = $('#v-concluir'); if (!b) return;
+  let P = []; try { P = pendenciasObrigatorias(); } catch (e) { return; }
+  b.textContent = P.length ? `⛔ Faltam ${P.length} obrigatório(s)` : '✔ Concluir e enviar';
+  if ($('#v-pendencias') && $('#v-pendencias').innerHTML) mostrarPendencias(P);
 }
 async function salvarAgora() { if (!V) return; await DB.put('vistorias', V); $('#v-salvo').textContent = 'salvo ✓'; }
 
@@ -538,7 +562,7 @@ function campo(label, path, opts = {}) {
   const type = opts.type || 'text';
   const hint = opts.hint ? `<span class="hint">${esc(opts.hint)}</span>` : '';
   let inp;
-  if (type === 'calc') inp = `<div class="calc" data-calc="${path}">${val === '' || val == null ? '—' : `<b>${fmtNum(val)}</b> kg`}</div>`;
+  if (type === 'calc') inp = `<div class="calc" data-calc="${path}">${val === '' || val == null ? '—' : `<b>${fmtNum(val)}</b> ${/gradesPorEstaleiro$/.test(path) ? 'grades' : 'kg'}`}</div>`;
   else if (type === 'textarea') inp = `<textarea data-path="${path}" placeholder="${esc(opts.placeholder || '')}">${esc(val)}</textarea>`;
   else if (type === 'select') inp = `<select data-path="${path}" ${opts.attr || ''}>${opts.opcoes.map(o => { const [k, r] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(k)}" ${k === val ? 'selected' : ''}>${esc(r) || '—'}</option>`; }).join('')}</select>`;
   else inp = `<input type="${type}" data-path="${path}" value="${esc(val)}" ${opts.list ? `list="${opts.list}"` : ''} ${opts.inputmode ? `inputmode="${opts.inputmode}"` : ''} ${opts.mask ? `data-mask="${opts.mask}"` : ''} ${type === 'number' ? 'step="any"' : ''} placeholder="${esc(opts.placeholder || '')}">`;
@@ -552,15 +576,32 @@ function radio(label, path, valor) {
   const on = getPath(V, path) === valor;
   return `<label class="chk ${on ? 'on' : ''}"><input type="radio" name="r-${path}" data-path="${path}" data-tipo="radio" value="${esc(valor)}" ${on ? 'checked' : ''}>${esc(label)}</label>`;
 }
-function midiaDoGrupo(grupo, cat, estufaId) {
-  const fs = fotosCache.filter(f => f.grupo === grupo && f.categoria === cat && (grupo !== 'estufa' || f.estufaId === estufaId));
-  const vs = videosCache.filter(f => f.grupo === grupo && f.categoria === cat && (grupo !== 'estufa' || f.estufaId === estufaId));
+function midiaDoGrupo(grupo, cat, estufaId, eventoId) {
+  const ok = f => f.grupo === grupo && f.categoria === cat && (grupo !== 'estufa' || f.estufaId === estufaId) && ((f.eventoId || null) === (eventoId || null));   // v1.8: documentos por evento de queda
+  const fs = fotosCache.filter(ok);
+  const vs = videosCache.filter(ok);
   return { fs, vs, texto: (!fs.length && !vs.length) ? 'sem fotos' : [fs.length ? fs.length + ' foto(s)' : '', vs.length ? vs.length + ' vídeo(s)' : ''].filter(Boolean).join(' · ') };
 }
-function fotoGrupo(grupo, cat, rotulo, estufaId) {
-  const m = midiaDoGrupo(grupo, cat, estufaId);
-  return `<div class="fotogrupo" data-grupo="${grupo}" data-cat="${cat}" data-rotulo="${esc(rotulo)}" ${estufaId ? `data-estufa="${estufaId}"` : ''}>
-    <div class="fg-head"><span>${esc(rotulo)}</span><span class="cnt">${m.texto}</span></div>
+// v1.9 — mínimos de fotos por categoria (vídeos contam); 0 = sem mínimo
+const FOTOS_MIN_ESTUFA = { externa: 2, interior: 2, descartado: 3, aproveitado: 2 };
+const FOTOS_MIN_GERAL = { propriedade: 2, 'padrao-luz': 1, 'com-tecnica': 1 };
+function minimoFotos(grupo, cat, estufaId) {
+  if (grupo === 'geral') return FOTOS_MIN_GERAL[cat] || 0;
+  if (grupo !== 'estufa') return 0;
+  const e = (V.estufas || []).find(x => x.id === estufaId); if (!e) return 0;
+  const cont = e.tipoEstufa === 'continua';
+  if (cont && cat === 'interior') return 0;
+  const semPerda = !cont && numVal(e.perdaTotalPct) === 0 && numVal(e.desclassPct) === 0, perdaTotal = !cont && numVal(e.perdaTotalPct) === 100;
+  if (cat === 'descartado' && semPerda) return 0;
+  if (cat === 'aproveitado' && perdaTotal) return 0;
+  return FOTOS_MIN_ESTUFA[cat] || 0;
+}
+function textoContagem(m, min) { const n = m.fs.length + m.vs.length; return min ? `${m.texto} · mín. ${min} ${n >= min ? '✓' : `(faltam ${min - n})`}` : m.texto; }
+function fotoGrupo(grupo, cat, rotulo, estufaId, eventoId) {
+  const m = midiaDoGrupo(grupo, cat, estufaId, eventoId);
+  const min = minimoFotos(grupo, cat, estufaId), n = m.fs.length + m.vs.length;
+  return `<div class="fotogrupo" data-grupo="${grupo}" data-cat="${cat}" data-rotulo="${esc(rotulo)}" ${estufaId ? `data-estufa="${estufaId}"` : ''} ${eventoId ? `data-evento="${eventoId}"` : ''}>
+    <div class="fg-head"><span>${esc(rotulo)}${min ? ' <b style="color:#c62828">*</b>' : ''}</span><span class="cnt ${min ? (n >= min ? 'min-ok' : 'min-falta') : ''}">${textoContagem(m, min)}</span></div>
     <div class="thumbs">${m.fs.map(thumbHtml).join('')}${m.vs.map(thumbVideoHtml).join('')}</div>
     <div class="fg-btns"><button class="btn btn-cam" type="button">📷 Foto</button><button class="btn btn-vid" type="button">🎥 Vídeo</button><button class="btn btn-gal" type="button">🖼 Galeria</button></div>
   </div>`;
@@ -581,7 +622,7 @@ function estufaHtml(e, i) {
   const cont = e.tipoEstufa === 'continua';
   const pre = `estufas.${i}.`;
   // campos da carga única que, na estufa contínua, são substituídos pelo quadro de boxes (os totais são calculados)
-  const soConv = ['capacidadeTotal', 'gradesCarregadas', 'dataCarregamento', 'quantidadeCarregadaKg', 'capacidadeMediaGrade', 'classeEstimada', 'perdaTotalPct', 'perdaTotalKg', 'desclassPct', 'desclassKg', 'desclassDe', 'desclassPara'];
+  const soConv = ['capacidadeTotal', 'estaleiros', 'gradesPorEstaleiro', 'gradesCarregadas', 'dataCarregamento', 'quantidadeCarregadaKg', 'capacidadeMediaGrade', 'classeEstimada', 'perdaTotalPct', 'perdaTotalKg', 'desclassPct', 'desclassKg', 'desclassDe', 'desclassPara'];
   const fogo = e.incendio === 'Sim';
   const campos = CAMPOS_ESTUFA.filter(c => (!cont || !soConv.includes(c[0])) && !(fogo && c[0] === 'religamento'));
   const gerador = `
@@ -605,7 +646,7 @@ function estufaHtml(e, i) {
   return `<details class="subcard${fogo ? ' fogo' : ''}" open data-estufa-id="${e.id}"><summary class="sc-head" style="cursor:pointer">${fogo ? '🔥' : '🏠'} ${tituloEstufa(i)} <span class="pill">${esc(cont ? 'carga contínua' + (e.modelo ? ' · ' + e.modelo : '') : (e.modelo || ''))}</span>${fogo ? '<span class="pill fogo">incêndio</span>' : ''}${V.estufas.length > 1 ? `<button class="btn peq perigo x rm-estufa" type="button" data-id="${e.id}">remover</button>` : ''}</summary>
     <div class="campo"><label>Tipo de estufa</label><div class="checks">${radio('Convencional / carga única', pre + 'tipoEstufa', 'convencional')}${radio('Carga contínua (boxes)', pre + 'tipoEstufa', 'continua')}</div></div>
     <div class="campo"><label>🔥 Esta estufa pegou fogo?</label><span class="hint">se sim, abrem os quadros específicos de incêndio (evento, evidências, bens e fotos) — os dados da carga continuam valendo para o fumo que estava curando</span><div class="checks">${radio('Sim — houve incêndio', pre + 'incendio', 'Sim')}${radio('Não', pre + 'incendio', 'Não')}</div></div>
-    <div class="linha2">${campos.map(c => campo(c[1], pre + c[0], { hint: c[2], type: c[3], list: c[4] })).join('')}</div>
+    <div class="linha2">${campos.map(c => c[0] === 'estaleiros' ? campo(c[1], pre + c[0], { hint: c[2], type: 'select', opcoes: ['', '1', '2', '3'] }) : campo(c[1], pre + c[0], { hint: c[2], type: c[3], list: c[4] })).join('')}</div>
     ${gerador}
     ${boxes}
     ${cont ? '' : `<div class="campo" style="margin-top:14px"><label>Condições desta estufa em cada queda de energia</label><span class="hint">temperatura aferida e fase da secagem no momento de cada evento da seção 3 — um período de secagem pode ter várias quedas, em fases diferentes</span></div>
@@ -710,6 +751,9 @@ function eventoHtml(ev, i) {
     <div class="linha2">${campo('Data início', `eventos.${i}.dataInicio`, { type: 'date' })}${campo('Horário início', `eventos.${i}.horaInicio`, { type: 'time' })}
     ${campo('Data retorno', `eventos.${i}.dataRetorno`, { type: 'date' })}${campo('Horário retorno', `eventos.${i}.horaRetorno`, { type: 'time' })}</div>
     <div class="dica">Duração: <b>${d == null ? '—' : (d < 0 ? '<span class="erro">retorno antes do início!</span>' : fmtMin(d))}</b></div>
+    ${campo('Observações deste evento', `eventos.${i}.obs`, { type: 'textarea', hint: 'tudo que precisa entrar na petição e não cabe nos campos — ex.: motor da estufa queimado na queda (marca, potência, valor do conserto/troca), outros aparelhos, testemunhas' })}
+    <div class="campo" style="margin-bottom:0"><label>Declaração de luz cedida — este evento</label><span class="hint">cada evento de queda tem a sua declaração; fotografe a assinada pelo titular da UC</span></div>
+    ${fotoGrupo('doc', 'declaracao-luz-cedida', 'Declaração de luz cedida — Evento ' + (i + 1), null, ev.id)}
   </div>`;
 }
 function fmtMin(m) { return `${Math.floor(m / 60)}h${pad(m % 60)} (${m} min)`; }
@@ -721,8 +765,12 @@ function recalcularTempo() {
   const el = $('#tempo-total'); if (el) el.innerHTML = V.tempoTotalSemEnergia ? `<b>${V.tempoTotalSemEnergia}</b> — soma de ${ds.length} evento(s)` : '— (preencha datas e horários dos eventos)';
 }
 function docRow([k, rotulo]) {
-  const fs = fotosCache.filter(f => f.grupo === 'doc' && f.categoria === k);
+  const fs = fotosCache.filter(f => f.grupo === 'doc' && f.categoria === k && (k === 'declaracao-luz-cedida' || !f.eventoId));
   const on = (V.documentos.coletados || []).includes(k) || fs.length > 0;
+  if (k === 'declaracao-luz-cedida') {   // v1.8: a declaração é fotografada em cada evento de queda (seção 3); aqui só o resumo
+    const porEv = V.eventos.map((ev, j) => `Evento ${j + 1}: ${fotosCache.filter(f => f.grupo === 'doc' && f.categoria === k && f.eventoId === ev.id).length || 'sem'} foto(s)`).join(' · ');
+    return `<div class="docrow"><label class="chk ${on ? 'on' : ''}"><input type="checkbox" data-path="documentos.coletados" data-tipo="multi" value="${k}" ${on ? 'checked' : ''}>${esc(rotulo)}</label><div class="hint" data-resumo-decl style="margin:2px 0 6px">${esc(porEv || 'nenhum evento cadastrado')}</div></div>`;
+  }
   return `<div class="docrow"><label class="chk ${on ? 'on' : ''}"><input type="checkbox" data-path="documentos.coletados" data-tipo="multi" value="${k}" ${on ? 'checked' : ''}>${esc(rotulo)}</label>
     <div class="fotos-doc fotogrupo" data-grupo="doc" data-cat="${k}" data-rotulo="${esc(rotulo)}" style="margin:0;background:transparent;border:0;padding:0">
       <div class="thumbs" style="margin:4px 0">${fs.map(thumbHtml).join('')}</div>
@@ -742,6 +790,7 @@ function renderVistoria() {
 
   ${V.status === 'enviada' ? `<div class="aviso">✓ Vistoria enviada em ${esc(fmtDataHora(new Date(V.enviadaEm)))}. ${V.pastaDriveUrl ? `<a href="${esc(V.pastaDriveUrl)}" target="_blank">Abrir pasta no Drive</a>` : ''} Se editar algo, toque em <b>Reenviar</b> no final para atualizar a planilha e a ficha.</div>` : ''}
   ${V.status === 'erro' ? `<div class="aviso erro">Falha no último envio: ${esc(V.erro)}. Será tentado novamente automaticamente.</div>` : ''}
+  <div id="v-pendencias"></div>
 
   <details class="secao" open><summary><span class="num">1</span>Identificação do produtor e da UC<span class="seta">›</span></summary><div class="corpo">
     <div class="gps" id="gps-box"></div>
@@ -805,6 +854,7 @@ function renderVistoria() {
     <div class="dica">Peça ao produtor para assinar com o dedo. Declaração: “Confirmo que as informações prestadas nesta vistoria são verdadeiras.”</div>
     <canvas id="assinatura" class="canvas-ass"></canvas>
     <div style="display:flex;gap:8px;margin-top:8px"><button class="btn peq" id="ass-limpar" type="button">Limpar assinatura</button><span class="dica" id="ass-status" style="margin:auto 0"></span></div>
+    ${campo('Produtor ausente? Quem acompanhou a vistoria', 'produtorAusente', { hint: 'preencha SÓ se o produtor não estava presente para assinar (nome e parentesco de quem acompanhou) — a assinatura é obrigatória nos demais casos' })}
     <div class="campo" style="margin-top:18px"><label>Assinatura do cônjuge</label><span class="hint">quando o produtor for casado ou viver em união estável${V.produtor.conjuge ? ' — cônjuge: ' + esc(V.produtor.conjuge) : ''}</span></div>
     <canvas id="assinatura-conjuge" class="canvas-ass"></canvas>
     <div style="display:flex;gap:8px;margin-top:8px"><button class="btn peq" id="ass-conjuge-limpar" type="button">Limpar assinatura</button><span class="dica" id="ass-conjuge-status" style="margin:auto 0"></span></div>
@@ -823,9 +873,9 @@ function renderVistoria() {
 function renderRodape() {
   const r = $('#v-rodape');
   const bx = `<button class="btn perigo peq" id="v-excluir" type="button" title="Excluir vistoria">🗑</button>`;
-  if (V.status === 'rascunho') r.innerHTML = `${bx}<button class="btn pri" style="flex:1" id="v-concluir" type="button">✔ Concluir e enviar</button>`;
+  if (V.status === 'rascunho') { let nP = 0; try { nP = pendenciasObrigatorias().length; } catch (e) { console.warn(e); } r.innerHTML = `${bx}<button class="btn pri" style="flex:1" id="v-concluir" type="button">${nP ? `⛔ Faltam ${nP} obrigatório(s)` : '✔ Concluir e enviar'}</button>`; }
   else if (V.status === 'pronta' || V.status === 'erro') r.innerHTML = `${bx}<button class="btn peq" id="v-reabrir" type="button">Voltar a rascunho</button><button class="btn acc" style="flex:1" id="v-enviar" type="button">${navigator.onLine ? '⇧ Enviar agora' : 'Aguardando internet…'}</button>`;
-  else if (V.status === 'enviando') r.innerHTML = `<div class="status-sync"><b>Enviando ${sincronizar.pct || 0}%</b> — ${esc(sincronizar.msg || '')}<div class="progresso"><div id="v-prog" style="width:${sincronizar.pct || 0}%"></div></div></div>`;
+  else if (V.status === 'enviando') r.innerHTML = `<div class="status-sync"><b>Enviando ${sincronizar.pct || 0}%</b> — ${esc(sincronizar.msg || '')}${textoRestante() ? `<br><small>${esc(textoRestante())}</small>` : ''}<div class="progresso"><div id="v-prog" style="width:${sincronizar.pct || 0}%"></div></div></div>`;
   else r.innerHTML = `${bx}<span class="status-sync ok" style="flex:1">✓ Enviada</span><button class="btn peq" id="v-reenviar" type="button">Reenviar (atualizar)</button>`;
   $('#v-excluir')?.addEventListener('click', () => excluirVistoria(V.id));
   $('#v-concluir')?.addEventListener('click', concluirVistoria);
@@ -857,24 +907,105 @@ async function excluirVistoria(id) {
   toast(noServidor ? 'Vistoria excluída aqui e no servidor' : 'Vistoria excluída deste aparelho');
   if ($('#tela-lista').classList.contains('ativa')) renderLista(); else irLista();
 }
+// v1.9 — itens OBRIGATÓRIOS: sem eles a vistoria não é concluída nem enviada. Cada item aponta para o campo/grupo no formulário.
+function pendenciasObrigatorias() {
+  const P = []; const p = V.produtor, sf = V.safra;
+  const add = (rotulo, sel, secao) => P.push({ rotulo, sel, secao });
+  const vazio = x => x === '' || x == null;
+  if (!p.nome.trim()) add('Nome do produtor', '[data-path="produtor.nome"]', 1);
+  if (!cpfValido(p.cpf)) add('CPF válido', '[data-path="produtor.cpf"]', 1);
+  if (!p.dataVisita) add('Data da visita', '[data-path="produtor.dataVisita"]', 1);
+  if (vazio(p.municipio)) add('Município', '[data-path="produtor.municipio"]', 1);
+  if (vazio(p.localidade)) add('Localidade / propriedade', '[data-path="produtor.localidade"]', 1);
+  if (String(p.whatsapp || '').replace(/\D/g, '').length < 10) add('WhatsApp do produtor', '[data-path="produtor.whatsapp"]', 1);
+  if (vazio(p.integradora)) add('Empresa integradora / fumageira', '[data-path="produtor.integradora"]', 1);
+  if (vazio(p.titularConta)) add('Titular da conta de energia (escreva o nome mesmo que seja o próprio produtor)', '[data-path="produtor.titularConta"]', 1);
+  if (!p.ucCedida) add('UC cedida ao produtor? (Sim/Não)', '[data-path="produtor.ucCedida"]', 1);
+  if (!(p.fontesReserva || []).length) add('Fontes reservas de energia (marque "Nenhum" se não houver)', '[data-path="produtor.fontesReserva"]', 1);
+  if (vazio(sf.estimativaPes)) add('Estimativa da safra (pés)', '[data-path="safra.estimativaPes"]', 2);
+  if (vazio(sf.estimativaKg)) add('Estimativa da safra (kg)', '[data-path="safra.estimativaKg"]', 2);
+  if (vazio(sf.totalEstufas)) add('Nº total de estufas na propriedade', '[data-path="safra.totalEstufas"]', 2);
+  const semQueda = temIncendio() && V.estufas.filter(e => e.incendio === 'Sim').every(e => /^Não houve/.test(e.fogo.quedaAntes || '')) && !V.eventos.some(e => e.dataInicio);
+  if (!semQueda) V.eventos.forEach((ev, j) => { ['dataInicio', 'horaInicio', 'dataRetorno', 'horaRetorno'].forEach(k => { if (vazio(ev[k])) add(`Evento ${j + 1} — ${({ dataInicio: 'data da queda', horaInicio: 'hora da queda', dataRetorno: 'data do retorno', horaRetorno: 'hora do retorno' })[k]}`, `[data-path="eventos.${j}.${k}"]`, 3); }); });
+  if (!V.eventos.length && !semQueda) add('Pelo menos um evento de queda', '#add-evento', 3);
+  V.estufas.forEach((e, i) => {
+    normalizarEstufa(e); const pre = `estufas.${i}.`, t = tituloEstufa(i), cont = e.tipoEstufa === 'continua';
+    const campoE = (rot, k) => add(`${t} — ${rot}`, `[data-path="${pre}${k}"]`, 4);
+    if (!e.incendio) campoE('pegou fogo? (Sim/Não)', 'incendio');
+    if (!e.geradorTem) campoE('tinha gerador? (Sim/Não)', 'geradorTem');
+    if (vazio(e.metragem)) campoE('metragem / dimensões', 'metragem');
+    if (!cont) {
+      if (vazio(e.capacidadeTotal)) campoE('capacidade total (grades)', 'capacidadeTotal');
+      if (vazio(e.estaleiros)) campoE('quantidade de estaleiros (1, 2 ou 3)', 'estaleiros');
+      if (vazio(e.gradesCarregadas)) campoE('grades carregadas no evento', 'gradesCarregadas');
+      if (vazio(e.dataCarregamento)) campoE('data do carregamento', 'dataCarregamento');
+      if (vazio(e.quantidadeCarregadaKg)) campoE('quantidade carregada (kg)', 'quantidadeCarregadaKg');
+      if (vazio(e.classeEstimada)) campoE('classe estimada do fumo', 'classeEstimada');
+      if (vazio(e.perdaTotalPct)) campoE('perda total (%) — escreva 0 se não houve', 'perdaTotalPct');
+      if (vazio(e.desclassPct)) campoE('desclassificação (%) — escreva 0 se não houve', 'desclassPct');
+      if (numVal(e.desclassPct) > 0 && vazio(e.desclassDe)) campoE('desclassificação — classe DE', 'desclassDe');
+      if (numVal(e.desclassPct) > 0 && vazio(e.desclassPara)) campoE('desclassificação — classe PARA', 'desclassPara');
+      if (!semQueda) V.eventos.forEach((ev, j) => { const c = (e.condicoes || {})[ev.id] || {}; if (vazio(c.fase)) add(`${t} — fase da secagem na queda ${j + 1}`, `[data-path="${pre}condicoes.${ev.id}.fase"]`, 4); });
+    } else {
+      if (vazio(e.boxesTotal)) campoE('nº total de boxes', 'boxesTotal');
+      if (!e.boxes.length) add(`${t} — nenhum box carregado registrado`, `[data-add-box="${i}"]`, 4);
+      e.boxes.forEach((b, k) => { const bp = `${pre}boxes.${k}.`; const cb = (rot, kk) => add(`${t} — box ${b.numero}: ${rot}`, `[data-path="${bp}${kk}"]`, 4);
+        if (vazio(b.dataCarregamento)) cb('data do carregamento', 'dataCarregamento'); if (vazio(b.grampos)) cb('grampos', 'grampos'); if (vazio(b.classe)) cb('classe', 'classe'); if (!b.prejuizo) cb('houve prejuízo? (Sim/Não)', 'prejuizo');
+        if (b.prejuizo === 'Sim' && vazio(b.perdaPct)) cb('perda (%)', 'perdaPct'); if (b.prejuizo === 'Sim' && vazio(b.desclassPct)) cb('desclassificação (%)', 'desclassPct'); });
+    }
+    (cont ? CAT_ESTUFA_CONTINUA : CAT_ESTUFA).forEach(([k, r]) => { const min = minimoFotos('estufa', k, e.id); if (!min) return; const m = midiaDoGrupo('estufa', k, e.id, null); const n = m.fs.length + m.vs.length; if (n < min) add(`${t} — fotos "${r}": ${n} de ${min}`, `.fotogrupo[data-grupo="estufa"][data-cat="${k}"][data-estufa="${e.id}"]`, 4); });
+  });
+  if (!V.estufas.length) add('Pelo menos uma estufa', '#add-estufa', 4);
+  CAT_GERAL.forEach(([k, r]) => { const min = minimoFotos('geral', k); if (!min) return; const m = midiaDoGrupo('geral', k, null, null); const n = m.fs.length + m.vs.length; if (n < min) add(`Fotos gerais — "${r}": ${n} de ${min}`, `.fotogrupo[data-grupo="geral"][data-cat="${k}"]`, 5); });
+  if (!V.assinatura && !String(V.produtorAusente || '').trim()) add('Assinatura do produtor (ou informe quem acompanhou, se o produtor estava ausente)', '#assinatura', 8);
+  return P;
+}
+function mostrarPendencias(P) {
+  const box = $('#v-pendencias'); if (!box) return;
+  $$('.campo.falta, .fotogrupo.falta').forEach(el => el.classList.remove('falta'));
+  if (!P.length) { box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="pendencias"><h4>⛔ ${P.length} item(ns) obrigatório(s) faltando — a vistoria só pode ser enviada depois de preenchê-los:</h4>${P.map((x, i) => `<a href="#" data-pend="${i}">${i + 1}. ${esc(x.rotulo)}</a>`).join('')}</div>`;
+  P.forEach(x => { const el = $(x.sel); if (!el) return; const c = el.closest('.campo') || (el.classList && el.classList.contains('fotogrupo') ? el : null); if (c) c.classList.add('falta'); });
+  $$('a[data-pend]', box).forEach(a => a.onclick = (ev) => { ev.preventDefault(); irParaPendencia(P[+a.dataset.pend]); });
+}
+function irParaPendencia(x) {
+  const el = $(x.sel); if (!el) return;
+  let d = el.closest('details'); while (d) { d.open = true; d = d.parentElement && d.parentElement.closest('details'); }
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  if (el.focus && !el.classList.contains('fotogrupo')) setTimeout(() => el.focus(), 400);
+}
+// estimativas digitadas "em mil" (ex.: 120 → 120 mil pés; 15 → 15 mil kg): oferece a conversão
+function conferirUnidades() {
+  const sf = V.safra; let mudou = false;
+  const pes = numVal(sf.estimativaPes), kg = numVal(sf.estimativaKg);
+  if (pes != null && pes > 0 && pes < 1000 && confirm(`Estimativa de ${fmtNum(pes)} PÉS de fumo? Se você quis dizer ${fmtNum(pes)} MIL pés, toque OK para gravar ${fmtNum(pes * 1000)} pés.`)) { sf.estimativaPes = pes * 1000; mudou = true; }
+  if (kg != null && kg > 0 && kg < 500 && confirm(`Estimativa de ${fmtNum(kg)} KG de fumo? Se você quis dizer ${fmtNum(kg)} MIL kg (${fmtNum(kg)} toneladas), toque OK para gravar ${fmtNum(kg * 1000)} kg.`)) { sf.estimativaKg = kg * 1000; mudou = true; }
+  if (mudou) { marcarAlterada(); renderVistoria(); }
+}
 async function concluirVistoria() {
-  const faltas = [];
-  if (!V.produtor.nome.trim()) faltas.push('nome do produtor');
-  if (!cpfValido(V.produtor.cpf)) faltas.push('CPF válido');
-  if (!V.produtor.dataVisita) faltas.push('data da visita');
-  if (faltas.length) { toast('Falta: ' + faltas.join(', '), 4000); $('details.secao').open = true; return; }
+  conferirUnidades();
+  const P = pendenciasObrigatorias();
+  if (P.length) { mostrarPendencias(P); toast(`Faltam ${P.length} item(ns) obrigatório(s) — veja a lista no topo`, 5000); irParaPendencia(P[0]); setTimeout(() => $('#v-pendencias').scrollIntoView({ behavior: 'smooth', block: 'start' }), 900); return; }
+  mostrarPendencias([]);
   const avisos = [];
-  if (!V.assinatura) avisos.push('sem assinatura do produtor');
   if ((V.produtor.conjuge || /Casad|União/.test(V.produtor.estadoCivil || '')) && !V.assinaturaConjuge) avisos.push('sem assinatura do cônjuge');
-  if (!fotosCache.length && !videosCache.length) avisos.push('nenhuma foto registrada');
+  if (!V.clima) avisos.push('condições climáticas em branco');
+  if (!V.protocolos.some(x => x.numero || x.data)) avisos.push('nenhum protocolo COPEL (se o produtor ligou, anote o número)');
+  if (!V.produtor.rg) avisos.push('RG do produtor em branco');
+  if (!V.produtor.uc) avisos.push('UC nº em branco (peça a conta de luz ou anote depois)');
+  if (V.produtor.ucCedida === 'Sim') V.eventos.forEach((ev, j) => { if (!fotosCache.some(f => f.grupo === 'doc' && f.categoria === 'declaracao-luz-cedida' && f.eventoId === ev.id)) avisos.push(`evento ${j + 1} sem a declaração de luz cedida (pode ser enviada depois)`); });
   if (V.eventos.some(e => (duracaoEvento(e) ?? 0) < 0)) avisos.push('há evento com retorno antes do início');
-  V.estufas.forEach((e, i) => { normalizarEstufa(e); if (!e.geradorTem) avisos.push(`estufa ${i + 1} sem a informação de gerador`); if (!e.incendio) avisos.push(`estufa ${i + 1} sem informar se pegou fogo`); if (e.tipoEstufa === 'continua') { if (!e.boxes.length) avisos.push(`estufa ${i + 1} (carga contínua) sem boxes`); else if (e.boxes.some(b => !b.prejuizo)) avisos.push(`estufa ${i + 1}: há box sem informar se houve prejuízo`); }
+  V.estufas.forEach((e, i) => { normalizarEstufa(e); const t = tituloEstufa(i);
+    if (e.tipoEstufa !== 'continua') { const gr = numVal(e.gradesCarregadas), cap = numVal(e.capacidadeTotal); if (gr != null && cap != null && gr > cap) avisos.push(`${t}: grades carregadas (${gr}) maior que a capacidade (${cap})`); if (gr != null && gr > GRADES_MAX_NORMAL) avisos.push(`${t}: ${gr} grades carregadas — confira (estufa convencional costuma ter até ~${GRADES_MAX_NORMAL}; grampos de carga contínua vão no quadro de boxes)`); if (cap != null && cap <= 3) avisos.push(`${t}: capacidade total = ${cap} grades — parece ser o nº de estaleiros; a capacidade é o total de GRADES da estufa`);
+      if (numVal(e.perdaTotalPct) === 0 && numVal(e.desclassPct) === 0) avisos.push(`${t}: perda total e desclassificação em 0 % — confirme que não houve prejuízo nesta estufa`);
+      if (!e.religamento) avisos.push(`${t}: religamento em branco`);
+      V.eventos.forEach((ev, j) => { const c = (e.condicoes || {})[ev.id] || {}; if (c.temperatura === '' || c.temperatura == null) avisos.push(`${t}: temperatura na queda ${j + 1} em branco`); }); }
     if (e.incendio === 'Sim') { const f = e.fogo, fotoDe = (k) => fotosCache.some(x => x.estufaId === e.id && x.categoria === k);
-      if (!f.data || !f.hora) avisos.push(`estufa ${i + 1}: sem data/hora do incêndio`); if (!f.quedaAntes) avisos.push(`estufa ${i + 1}: sem informar se houve queda de energia`); if (!f.origemProvavel) avisos.push(`estufa ${i + 1}: sem a origem provável do fogo`);
-      if (!fotoDe('fogo-padrao')) avisos.push(`estufa ${i + 1}: sem foto do padrão/disjuntores`); if (!fotoDe('fogo-fornalha')) avisos.push(`estufa ${i + 1}: sem foto da fornalha/canos`); if (!fotoDe('fogo-geral')) avisos.push(`estufa ${i + 1}: sem foto geral do incêndio`); } });
+      if (!f.data || !f.hora) avisos.push(`${t}: sem data/hora do incêndio`); if (!f.quedaAntes) avisos.push(`${t}: sem informar se houve queda de energia`); if (!f.origemProvavel) avisos.push(`${t}: sem a origem provável do fogo`);
+      if (!fotoDe('fogo-padrao')) avisos.push(`${t}: sem foto do padrão/disjuntores`); if (!fotoDe('fogo-fornalha')) avisos.push(`${t}: sem foto da fornalha/canos`); if (!fotoDe('fogo-geral')) avisos.push(`${t}: sem foto geral do incêndio`); } });
   if (temIncendio()) { const c = V.incendio; if (!c.copelPid) avisos.push('sem informar se o pedido de ressarcimento (PID) na COPEL foi feito'); if (!c.afubraInscrita || !c.afubraComunicado) avisos.push('sem as informações da AFUBRA'); if (!c.bombeiros) avisos.push('sem informar se os bombeiros foram chamados'); const lim = addDias(dataFogoMaisAntiga(), 90), n = diasAte(lim); if (lim && n != null && n <= 30 && c.copelPid !== 'Sim') avisos.push(n < 0 ? 'PRAZO DE 90 DIAS DO PID NA COPEL JÁ VENCIDO' : `o prazo de 90 dias do PID na COPEL vence em ${n} dia(s) (${fmtData(lim)})`); }
-  if (avisos.length && !confirm('Atenção: ' + avisos.join('; ') + '.\n\nConcluir mesmo assim?')) return;
-  V.status = 'pronta'; V.erro = ''; await salvarAgora(); renderVistoria();
+  if (avisos.length && !confirm('Atenção (não impede o envio): ' + avisos.join('; ') + '.\n\nConcluir mesmo assim?')) return;
+  V.status = 'pronta'; V.erro = ''; await salvarAgora(); await memorizarClienteLocal(V); renderVistoria();
   if (navigator.onLine) sincronizar(true); else toast('Marcada para envio. Será enviada automaticamente quando houver internet.', 4000);
 }
 
@@ -892,6 +1023,7 @@ function ligarEventosForm() {
       form.querySelectorAll(`input[data-path="${path}"]`).forEach(i => { i.checked = arr.includes(i.value); i.closest('.chk').classList.toggle('on', i.checked); });
     } else if (el.dataset.tipo === 'radio') { setPath(V, path, el.value); form.querySelectorAll(`input[data-path="${path}"]`).forEach(i => i.closest('.chk').classList.toggle('on', i.checked)); }
     else setPath(V, path, el.type === 'number' ? el.value : el.value);
+    if (path === 'produtor.cpf' && el.value.replace(/\D/g, '').length === 11) setTimeout(() => oferecerClientePorCpf(el.value), 150);   // v1.9
     if (path.startsWith('eventos.')) { recalcularTempo(); V.eventos.forEach((ev, j) => $$(`[data-ev-label="${ev.id}"]`).forEach(el => el.textContent = rotuloEvento(ev, j))); }
     const me = path.match(/^estufas\.(\d+)\./);
     if (me) {
@@ -901,6 +1033,9 @@ function ligarEventosForm() {
       if (mb && mb[2] === 'numero') { const b = e.boxes[+mb[1]]; b.numero = numVal(el.value) || b.numero; }
       if (/\.(tipoEstufa|geradorTem|geradorAcionado|incendio|fogo\.fumoSecoTem|fogo\.bens\.\w+\.estado)$/.test(path) || (mb && mb[2] === 'prejuizo')) { marcarAlterada(); rerenderEstufa(i); if (/\.incendio$/.test(path)) { $('#sec-incendio').innerHTML = incendioSecaoHtml(); atualizarPillLista(); } return; }
       recalcularEstufa(i);
+      if (/\.gradesCarregadas$/.test(path) && numVal(el.value) > GRADES_MAX_NORMAL) toast(`${numVal(el.value)} grades carregadas? Confira — uma estufa convencional costuma ter até ~${GRADES_MAX_NORMAL} grades.`, 5000);
+      if (/\.capacidadeTotal$/.test(path) && numVal(el.value) != null && numVal(el.value) <= 3) toast('Capacidade total é o nº de GRADES da estufa (ex.: 74). O nº de estaleiros vai no campo ao lado.', 5000);
+      if (/\.(perdaTotalPct|desclassPct)$/.test(path)) $$(`.fotogrupo[data-estufa="${e.id}"]`).forEach(atualizarGrupo);   // v1.9: mínimos de fotos dependem da perda
     }
     if (/^incendio\.(bombeiros|bo|copelPid|afubraComunicado|fumageiraComunicada|estufaTerceiros)$/.test(path)) { marcarAlterada(); $('#sec-incendio').innerHTML = incendioSecaoHtml(); return; }
     if (path === 'produtor.nome') $('#v-titulo').firstChild.textContent = (V.produtor.nome || 'Vistoria') + ' ';
@@ -922,14 +1057,14 @@ function ligarEventosForm() {
       marcarAlterada(); rerenderEstufa(i); toast(e.tipoEstufa === 'continua' ? `${e.boxes.length} box(es) marcados com perda de 100 %` : 'Perda total marcada em 100 %');
     }
     else if (b.id === 'add-evento') { V.eventos.push(novoEvento()); marcarAlterada(); rerenderEventos(); }
-    else if (b.classList.contains('rm-evento')) { V.eventos = V.eventos.filter(x => x.id !== b.dataset.id); marcarAlterada(); rerenderEventos(); }
+    else if (b.classList.contains('rm-evento')) { const id = b.dataset.id; const n = fotosCache.filter(f => f.eventoId === id).length + videosCache.filter(f => f.eventoId === id).length; if (!confirm(`Remover este evento${n ? ` e seus ${n} arquivo(s) (declaração de luz cedida)` : ''}?`)) return; for (const f of fotosCache.filter(f => f.eventoId === id)) { await DB.del('fotos', f.id); } fotosCache = fotosCache.filter(f => f.eventoId !== id); for (const f of videosCache.filter(f => f.eventoId === id)) { await DB.del('videos', f.id); } videosCache = videosCache.filter(f => f.eventoId !== id); V.eventos = V.eventos.filter(x => x.id !== id); marcarAlterada(); rerenderEventos(); }
     else if (b.id === 'add-protocolo') { V.protocolos.push(novoProtocolo()); marcarAlterada(); $('#protocolos').innerHTML = V.protocolos.map((pr, i) => `<div class="linha2">${campo('Protocolo nº', `protocolos.${i}.numero`)}${campo('Data', `protocolos.${i}.data`, { type: 'date' })}</div>`).join(''); }
     else if (b.id === 'ass-limpar') { limparAssinatura('assinatura'); }
     else if (b.id === 'ass-conjuge-limpar') { limparAssinatura('assinaturaConjuge'); }
     else if (b.id === 'gps-atualizar') { capturarGPS(true); }
     else if (b.classList.contains('btn-cam') || b.classList.contains('btn-gal') || b.classList.contains('btn-vid')) {
       const g = b.closest('.fotogrupo');
-      alvoFoto = { grupo: g.dataset.grupo, categoria: g.dataset.cat, rotulo: g.dataset.rotulo, estufaId: g.dataset.estufa || null, el: g };
+      alvoFoto = { grupo: g.dataset.grupo, categoria: g.dataset.cat, rotulo: g.dataset.rotulo, estufaId: g.dataset.estufa || null, eventoId: g.dataset.evento || null, el: g };
       if (b.classList.contains('btn-vid')) abrirGravador(); else (b.classList.contains('btn-cam') ? $('#in-cam') : $('#in-gal')).click();
     }
     else if (b.dataset.foto) abrirModalFoto(b.dataset.foto);
@@ -940,7 +1075,7 @@ function rerenderEstufas() { $('#estufas').innerHTML = V.estufas.map(estufaHtml)
 function atualizarPillLista() { const el = $('#v-sub'); if (el && V) el.textContent = `${rotuloStatus[V.status]}${temIncendio() ? ' · 🔥 incêndio' : ''}${V.vistoriador ? ' · ' + V.vistoriador : ''}`; }
 // redesenha só uma estufa (mantém a rolagem; usado ao trocar tipo/gerador/prejuízo e ao mexer nos boxes)
 function rerenderEstufa(i) { const e = V.estufas[i]; const d = $(`details[data-estufa-id="${e.id}"]`); if (!d) { rerenderEstufas(); return; } const tmp = document.createElement('div'); tmp.innerHTML = estufaHtml(e, i); d.replaceWith(tmp.firstElementChild); recalcularEstufa(i); }
-function rerenderEventos() { $('#eventos').innerHTML = V.eventos.map(eventoHtml).join(''); recalcularTempo(); rerenderEstufas(); }
+function rerenderEventos() { $('#eventos').innerHTML = V.eventos.map(eventoHtml).join(''); recalcularTempo(); rerenderEstufas(); atualizarResumoDecl(); }
 
 /* ====================== CLIENTES CADASTRADOS (aba "Clientes" da planilha) ====================== */
 let CLIENTES = [], CLIENTES_EM = null;
@@ -975,15 +1110,41 @@ function ligarBuscaCliente() {
 }
 function aplicarCliente(c) {
   if (!c || !V) return;
-  const p = V.produtor;
+  const p = V.produtor, sf = V.safra; const preenchidos = [];
+  const por = (obj, k, val, rotulo) => { if (val === '' || val == null) return; if (obj[k] === '' || obj[k] == null) { obj[k] = val; if (rotulo) preenchidos.push(rotulo); } };
   p.nome = c.nome || p.nome; p.cpf = c.cpf || p.cpf; p.rg = c.rg || p.rg;
   p.conjuge = c.conjuge || p.conjuge; p.conjugeCpf = c.conjugeCpf || p.conjugeCpf; p.conjugeRg = c.conjugeRg || p.conjugeRg;
   if (c.estadoCivil && ESTADO_CIVIL.includes(c.estadoCivil)) p.estadoCivil = c.estadoCivil;
   p.localidade = c.localidade || p.localidade; p.municipio = c.municipio || p.municipio; if (c.uf) p.uf = c.uf;
+  // v1.9 — dados da última vistoria do produtor (ficam no aparelho; funcionam offline). Só preenche o que estiver vazio.
+  por(p, 'whatsapp', c.whatsapp, 'WhatsApp'); por(p, 'integradora', c.integradora, 'fumageira'); por(p, 'uc', c.uc, 'UC'); por(p, 'titularConta', c.titularConta, 'titular da conta'); por(p, 'ucCedida', c.ucCedida, 'UC cedida');
+  if ((!p.fontesReserva || !p.fontesReserva.length) && c.fontesReserva) { const fr = String(c.fontesReserva).split(/[;,]/).map(x => x.trim()).filter(Boolean); const mapa = { 'Gerador próprio': 'gerador', 'Energia solar com backup': 'solar', 'Nenhum': 'nenhum' }; const ids = fr.map(x => mapa[x] || x).filter(x => FONTES_RESERVA.some(f => f[0] === x)); if (ids.length) { p.fontesReserva = ids; preenchidos.push('fontes reserva'); } }
+  por(sf, 'estimativaPes', numVal(c.estimativaPes), 'estimativa (pés)'); por(sf, 'estimativaKg', numVal(c.estimativaKg), 'estimativa (kg)'); por(sf, 'totalEstufas', numVal(c.totalEstufas), 'total de estufas');
+  if (!V.gps && numVal(c.lat) != null && numVal(c.lng) != null) { V.gps = { lat: numVal(c.lat), lng: numVal(c.lng), precisao: null, quando: new Date().toISOString(), origem: 'última vistoria' }; preenchidos.push('coordenadas'); }
   V.clienteCadastrado = c.nome;
   marcarAlterada(); renderVistoria();
-  toast(`Dados de ${c.nome} preenchidos — confira e complete o restante`, 3500);
-  if (c.obs) setTimeout(() => toast('Observação do cadastro: ' + c.obs, 6000), 3600);
+  toast(`Dados de ${c.nome} preenchidos${preenchidos.length ? ' (' + preenchidos.join(', ') + (c.ultimaVistoria ? ' — da vistoria de ' + fmtData(c.ultimaVistoria) : '') + ')' : ''} — confira e complete o restante`, 5000);
+  if (c.obs) setTimeout(() => toast('Observação do cadastro: ' + c.obs, 6000), 5100);
+}
+// v1.9 — ao concluir uma vistoria, guarda no aparelho os dados do produtor para a próxima visita (mesmo sem internet)
+async function memorizarClienteLocal(v) {
+  try {
+    const p = v.produtor, sf = v.safra; const k = String(p.cpf || '').replace(/\D/g, ''); if (!k) return;
+    let c = CLIENTES.find(x => String(x.cpf || '').replace(/\D/g, '') === k);
+    if (!c) { c = { cpf: p.cpf, nome: p.nome }; CLIENTES.push(c); }
+    const set = (key, val) => { if (val !== '' && val != null) c[key] = String(val); };
+    set('rg', p.rg); set('conjuge', p.conjuge); set('conjugeCpf', p.conjugeCpf); set('conjugeRg', p.conjugeRg); set('estadoCivil', p.estadoCivil); set('localidade', p.localidade); set('municipio', p.municipio); set('uf', p.uf);
+    set('whatsapp', p.whatsapp); set('integradora', p.integradora); set('uc', p.uc); set('titularConta', p.titularConta); set('ucCedida', p.ucCedida); if ((p.fontesReserva || []).length) c.fontesReserva = p.fontesReserva.join(';');
+    set('estimativaPes', sf.estimativaPes); set('estimativaKg', sf.estimativaKg); set('totalEstufas', sf.totalEstufas); set('ultimaVistoria', p.dataVisita);
+    if (v.gps) { set('lat', v.gps.lat); set('lng', v.gps.lng); }
+    await DB.put('config', { k: 'clientes', v: { lista: CLIENTES, em: CLIENTES_EM } });
+  } catch (e) { console.warn('memorizarClienteLocal', e); }
+}
+function oferecerClientePorCpf(cpf) {
+  if (!V || V.clienteCadastrado) return;
+  const k = String(cpf || '').replace(/\D/g, ''); if (k.length !== 11) return;
+  const c = CLIENTES.find(x => String(x.cpf || '').replace(/\D/g, '') === k); if (!c) return;
+  if (confirm(`CPF de ${c.nome} já cadastrado. Preencher a ficha com os dados dele (${c.ultimaVistoria ? 'última vistoria em ' + fmtData(c.ultimaVistoria) : 'cadastro'})?`)) aplicarCliente(c);
 }
 
 /* ====================== GPS ====================== */
@@ -1024,9 +1185,9 @@ async function receberArquivos(files, origem) {
       const img = await carregarImagem(file);
       const blob = await processarImagem(img, linhas);
       const blobLimpo = await processarImagem(img, null);   // v1.7: cópia sem carimbo
-      const seq = fotosCache.filter(f => f.grupo === alvo.grupo && f.categoria === alvo.categoria && f.estufaId === alvo.estufaId).length + 1;
-      const foto = { id: uuid(), vistoriaId: V.id, grupo: alvo.grupo, categoria: alvo.categoria, rotulo: alvo.rotulo, estufaId: alvo.estufaId, seq, origem, blob, blobLimpo,
-        criadoEm: new Date().toISOString(), dataOriginal: dataOriginal.toISOString(), lat: gps ? gps.lat : null, lng: gps ? gps.lng : null, enviada: false, nomeBase: `${alvo.categoria}_${pad(seq)}_${carimboArquivo(dataOriginal)}` };
+      const seq = fotosCache.filter(f => f.grupo === alvo.grupo && f.categoria === alvo.categoria && f.estufaId === alvo.estufaId && (f.eventoId || null) === (alvo.eventoId || null)).length + 1;
+      const foto = { id: uuid(), vistoriaId: V.id, grupo: alvo.grupo, categoria: alvo.categoria, rotulo: alvo.rotulo, estufaId: alvo.estufaId, eventoId: alvo.eventoId || null, seq, origem, blob, blobLimpo,
+        criadoEm: new Date().toISOString(), dataOriginal: dataOriginal.toISOString(), lat: gps ? gps.lat : null, lng: gps ? gps.lng : null, enviada: false, nomeBase: `${alvo.categoria}${sufixoEvento(alvo)}_${pad(seq)}_${carimboArquivo(dataOriginal)}` };
       await DB.put('fotos', foto); fotosCache.push(foto); n++;
       marcarDocColetado(alvo);
     } catch (e) { console.error(e); toast('Falha ao processar imagem: ' + e.message, 4000); }
@@ -1040,8 +1201,10 @@ async function receberArquivos(files, origem) {
 }
 const ehVideo = (file) => /^video\//.test(file.type) || /\.(mp4|webm|mov|3gp|mkv|m4v)$/i.test(file.name || '');
 const fmtMB = (b) => (b / 1048576).toFixed(b < 10485760 ? 1 : 0) + ' MB';
+function numEvento(eventoId) { const j = V.eventos.findIndex(e => e.id === eventoId); return j < 0 ? 0 : j + 1; }
+function sufixoEvento(alvo) { return alvo.eventoId ? '_ev' + numEvento(alvo.eventoId) : ''; }
 function linhasCarimbo(alvo, dataOriginal, origem, gps) {
-  const prefixo = alvo.grupo === 'estufa' ? `Estufa ${V.estufas.findIndex(e => e.id === alvo.estufaId) + 1}` : (alvo.grupo === 'doc' ? 'Documento' : 'Geral');
+  const prefixo = alvo.grupo === 'estufa' ? `Estufa ${V.estufas.findIndex(e => e.id === alvo.estufaId) + 1}` : (alvo.grupo === 'doc' ? 'Documento' + (alvo.eventoId ? ' (evento ' + numEvento(alvo.eventoId) + ')' : '') : 'Geral');
   return [
     `${fmtDataHora(dataOriginal)}${origem === 'galeria' ? ' (data do arquivo original)' : ''}  ${gps ? `GPS ${gps.lat.toFixed(5)}, ${gps.lng.toFixed(5)}` : 'GPS indisponível'}`,
     `${V.produtor.nome || 'Produtor'} — ${prefixo}: ${alvo.rotulo}`
@@ -1157,10 +1320,10 @@ async function salvarVideo(blob, meta, alvo) {
   const seq = videosCache.filter(f => f.grupo === alvo.grupo && f.categoria === alvo.categoria && f.estufaId === alvo.estufaId).length + 1;
   const mime = meta.mime || blob.type || 'video/webm';
   let poster = null; try { poster = await posterVideo(blob); } catch (e) { console.warn('poster', e); }
-  const video = { id: uuid(), vistoriaId: V.id, grupo: alvo.grupo, categoria: alvo.categoria, rotulo: alvo.rotulo, estufaId: alvo.estufaId, seq, origem: meta.origem, blob, poster, mime,
+  const video = { id: uuid(), vistoriaId: V.id, grupo: alvo.grupo, categoria: alvo.categoria, rotulo: alvo.rotulo, estufaId: alvo.estufaId, eventoId: alvo.eventoId || null, seq, origem: meta.origem, blob, poster, mime,
     duracao: meta.duracao || 0, tamanho: blob.size, largura: meta.largura || null, altura: meta.altura || null, reconvertido: !!meta.reconvertido, nomeOriginal: meta.nomeOriginal || '',
     criadoEm: new Date().toISOString(), dataOriginal: meta.dataOriginal.toISOString(), lat: gps ? gps.lat : null, lng: gps ? gps.lng : null,
-    enviado: false, sessaoUrl: '', enviadoBytes: 0, nomeBase: `VIDEO_${alvo.categoria}_${pad(seq)}_${carimboArquivo(meta.dataOriginal)}` };
+    enviado: false, sessaoUrl: '', enviadoBytes: 0, nomeBase: `VIDEO_${alvo.categoria}${sufixoEvento(alvo)}_${pad(seq)}_${carimboArquivo(meta.dataOriginal)}` };
   await DB.put('videos', video); videosCache.push(video);
   marcarDocColetado(alvo);
   return video;
@@ -1186,9 +1349,17 @@ function abrirModalVideo(id) {
   $('#modal-foto').classList.add('ativa');
 }
 function atualizarGrupo(g) {
-  const m = midiaDoGrupo(g.dataset.grupo, g.dataset.cat, g.dataset.estufa || null);
+  const m = midiaDoGrupo(g.dataset.grupo, g.dataset.cat, g.dataset.estufa || null, g.dataset.evento || null);
   g.querySelector('.thumbs').innerHTML = m.fs.map(thumbHtml).join('') + m.vs.map(thumbVideoHtml).join('');
-  const c = g.querySelector('.cnt'); if (c) c.textContent = m.texto;
+  const min = minimoFotos(g.dataset.grupo, g.dataset.cat, g.dataset.estufa || null), n = m.fs.length + m.vs.length;
+  const c = g.querySelector('.cnt'); if (c) { c.textContent = textoContagem(m, min); c.className = 'cnt ' + (min ? (n >= min ? 'min-ok' : 'min-falta') : ''); }
+  if (n >= min) g.classList.remove('falta');
+  if (g.dataset.cat === 'declaracao-luz-cedida') atualizarResumoDecl();
+}
+function atualizarResumoDecl() {   // v1.8: resumo "Evento N: x foto(s)" na seção de documentos
+  const el = $('[data-resumo-decl]'); if (!el) return;
+  const decl = fotosCache.filter(f => f.grupo === 'doc' && f.categoria === 'declaracao-luz-cedida'), antigas = decl.filter(f => !f.eventoId || !V.eventos.some(ev => ev.id === f.eventoId)).length;
+  el.textContent = (V.eventos.map((ev, j) => `Evento ${j + 1}: ${decl.filter(f => f.eventoId === ev.id).length || 'sem'} foto(s)`).join(' · ') || 'nenhum evento cadastrado') + (antigas ? ` · ${antigas} foto(s) antiga(s) sem evento (feitas antes da versão 1.8; serão enviadas na pasta Documentos)` : '');
 }
 function carregarImagem(file) { return new Promise((res, rej) => { const url = URL.createObjectURL(file); const img = new Image(); img.onload = () => { URL.revokeObjectURL(url); res(img); }; img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('imagem inválida')); }; img.src = url; }); }
 async function processarImagem(img, linhas) {
@@ -1269,10 +1440,11 @@ async function api(acao, dados) {
   const cfg = await getCfg();
   if (!cfg.url || !cfg.chave) throw new Error('Configure a URL do script e a chave da equipe em ⚙ Configurações');
   const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 240000);
-  let r;
-  try { r = await fetch(cfg.url, { method: 'POST', body: JSON.stringify({ acao, chave: cfg.chave, ...dados }), headers: { 'Content-Type': 'text/plain;charset=utf-8' }, signal: ctrl.signal, redirect: 'follow' }); }
+  let r; const corpo = JSON.stringify({ acao, chave: cfg.chave, ...dados }); const t0 = Date.now();
+  try { r = await fetch(cfg.url, { method: 'POST', body: corpo, headers: { 'Content-Type': 'text/plain;charset=utf-8' }, signal: ctrl.signal, redirect: 'follow' }); }
   catch (e) { throw new Error(e.name === 'AbortError' ? 'tempo esgotado (conexão lenta)' : 'sem conexão com o servidor (' + e.message + ')'); }
   finally { clearTimeout(t); }
+  if (sincronizando) registrarTransferencia(corpo.length, Date.now() - t0);   // v1.9: velocidade e tempo restante
   const txt = await r.text(); let j;
   try { j = JSON.parse(txt); } catch { throw new Error('resposta inválida do script (verifique a URL /exec e se a implantação está como "Qualquer pessoa")'); }
   if (!j.ok) throw new Error(j.erro || 'erro desconhecido no script');
@@ -1281,9 +1453,10 @@ async function api(acao, dados) {
 function vistoriaParaEnvio(v, fotos, videos) {
   const { assinatura, assinaturaConjuge, ...resto } = v;
   const idx = (f) => f.estufaId ? v.estufas.findIndex(e => e.id === f.estufaId) + 1 : null;
+  const idxEv = (f) => f.eventoId ? (v.eventos.findIndex(e => e.id === f.eventoId) + 1 || null) : null;
   return { ...resto, tipoVistoria: (v.estufas || []).some(e => e.incendio === 'Sim') ? 'Incêndio na estufa' : 'Queda de energia', temAssinatura: !!assinatura, temAssinaturaConjuge: !!assinaturaConjuge,
-    fotos: fotos.map(f => ({ id: f.id, grupo: f.grupo, categoria: f.categoria, rotulo: f.rotulo, estufaIndex: idx(f), seq: f.seq, dataOriginal: f.dataOriginal, lat: f.lat, lng: f.lng, origem: f.origem, nomeBase: f.nomeBase, temLimpa: !!f.blobLimpo })),
-    videos: (videos || []).map(f => ({ id: f.id, grupo: f.grupo, categoria: f.categoria, rotulo: f.rotulo, estufaIndex: idx(f), seq: f.seq, dataOriginal: f.dataOriginal, lat: f.lat, lng: f.lng, origem: f.origem, nomeBase: f.nomeBase, mime: f.mime, duracao: f.duracao, tamanho: f.tamanho, largura: f.largura, altura: f.altura, reconvertido: !!f.reconvertido, nomeOriginal: f.nomeOriginal || '' })) };
+    fotos: fotos.map(f => ({ id: f.id, grupo: f.grupo, categoria: f.categoria, rotulo: f.rotulo, estufaIndex: idx(f), eventoIndex: idxEv(f), seq: f.seq, dataOriginal: f.dataOriginal, lat: f.lat, lng: f.lng, origem: f.origem, nomeBase: f.nomeBase, temLimpa: !!f.blobLimpo })),
+    videos: (videos || []).map(f => ({ id: f.id, grupo: f.grupo, categoria: f.categoria, rotulo: f.rotulo, estufaIndex: idx(f), eventoIndex: idxEv(f), seq: f.seq, dataOriginal: f.dataOriginal, lat: f.lat, lng: f.lng, origem: f.origem, nomeBase: f.nomeBase, mime: f.mime, duracao: f.duracao, tamanho: f.tamanho, largura: f.largura, altura: f.altura, reconvertido: !!f.reconvertido, nomeOriginal: f.nomeOriginal || '' })) };
 }
 const VIDEO_PEDACO = 4 * 1048576;   // 4 MiB por requisição (múltiplo de 256 KiB, exigido pelo Drive)
 async function enviarVideo(v, f, meta, setMsg, rotulo) {
@@ -1311,26 +1484,73 @@ async function enviarVideo(v, f, meta, setMsg, rotulo) {
   }
   f.enviado = true; await DB.put('videos', f);
 }
-async function sincronizar(manual) {
+// v1.9 — tela acesa durante o envio (Wake Lock) e notificação do sistema com o andamento
+let wakeLock = null;
+async function manterTelaAcesa(ligar) {
+  try {
+    if (ligar) { if (!wakeLock && navigator.wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } }
+    else if (wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch (e) { console.warn('wakeLock', e); }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && sincronizando) manterTelaAcesa(true); });
+async function pedirNotificacoes() {
+  if (!('Notification' in window)) return false;
+  if (Notification.permission === 'granted') return true;
+  if (Notification.permission === 'denied') return false;
+  try { return (await Notification.requestPermission()) === 'granted'; } catch { return false; }
+}
+let ultimaNotif = 0;
+async function notificarEnvio(titulo, corpo, fim) {
+  try {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    if (!fim && Date.now() - ultimaNotif < 1500) return; ultimaNotif = Date.now();
+    const reg = await navigator.serviceWorker?.getRegistration();
+    const opt = { body: corpo, tag: 'envio-vistorias', renotify: false, silent: !fim, icon: './icon-192.png', badge: './icon-192.png', data: { url: location.href } };
+    if (reg && reg.showNotification) await reg.showNotification(titulo, opt); else new Notification(titulo, opt);
+  } catch (e) { console.warn('notif', e); }
+}
+// v1.9 — medição da velocidade de envio (média móvel) e tempo restante
+const ENV = { bytesTotal: 0, bytesEnviados: 0, vel: 0, amostras: [], iniciado: 0, atual: 0, total: 0 };
+function registrarTransferencia(bytes, ms) {
+  ENV.bytesEnviados += bytes;
+  if (bytes > 20000 && ms > 0) { ENV.amostras.push({ b: bytes, ms }); if (ENV.amostras.length > 8) ENV.amostras.shift(); const sb = ENV.amostras.reduce((a, x) => a + x.b, 0), sm = ENV.amostras.reduce((a, x) => a + x.ms, 0); ENV.vel = sb / (sm / 1000); }
+  else if (!ENV.vel && ms > 0) ENV.vel = bytes / (ms / 1000);
+}
+function textoRestante() {
+  const rest = Math.max(0, ENV.bytesTotal - ENV.bytesEnviados);
+  if (!ENV.vel || !ENV.bytesTotal) return '';
+  const seg = Math.round(rest / ENV.vel); const mm = Math.floor(seg / 60), ss = seg % 60;
+  return `${fmtMB(ENV.bytesEnviados)} de ${fmtMB(ENV.bytesTotal)} · ${(ENV.vel / 1048576).toFixed(ENV.vel < 1048576 ? 2 : 1)} MB/s · restam ~${mm ? mm + ' min ' : ''}${pad(ss)} s`;
+}
+function renderPainelEnvio() {
+  const pe = $('#painel-envio'); if (!pe) return;
+  if (!sincronizando) { pe.style.display = 'none'; return; }
+  pe.style.display = ''; pe.innerHTML = `<b>Enviando ${ENV.atual} de ${ENV.total}</b> — ${esc(sincronizar.msg || '')}<br><span style="color:var(--mut)">${esc(textoRestante() || 'medindo a velocidade…')}</span><div class="progresso"><div style="width:${sincronizar.pct || 0}%"></div></div><div class="hint" style="margin-top:6px">${wakeLock ? '🔆 A tela fica acesa sozinha até terminar — não aperte o botão de bloquear. ' : ''}O andamento também aparece na notificação do aparelho.</div>`;
+}
+async function sincronizar(manual, soProntas) {
   if (sincronizando) return; if (!navigator.onLine) { if (manual) toast('Sem internet no momento'); return; }
   const cfg = await getCfg(); if (!cfg.url) { if (manual) { toast('Configure a URL do script em ⚙'); abrirConfig(); } return; }
   atualizarClientes(false);
-  const pend = (await DB.all('vistorias')).filter(v => v.status === 'pronta' || v.status === 'erro' || v.status === 'enviando');
-  if (!pend.length) { if (manual) toast('Nada pendente para enviar'); return; }
+  const pend = (await DB.all('vistorias')).filter(v => soProntas ? v.status === 'pronta' : (v.status === 'pronta' || v.status === 'erro' || v.status === 'enviando'));
+  if (!pend.length) { if (manual) toast(soProntas ? 'Nenhuma vistoria marcada como "pronta para envio"' : 'Nada pendente para enviar'); return; }
   sincronizando = true; let okN = 0;
-  // total de passos para a porcentagem: dados + cada foto pendente + ficha, por vistoria
-  const fotosPend = {}; let total = 0;
-  for (const v of pend) { const fs = (await DB.fotosDe(v.id)).filter(f => !f.enviada); const vs = (await DB.videosDe(v.id)).filter(f => !f.enviado); const pedacos = vs.reduce((a, f) => a + Math.ceil(Math.max(1, f.blob.size - (f.enviadoBytes || 0)) / VIDEO_PEDACO), 0); fotosPend[v.id] = fs.length + pedacos; total += 2 + fs.length + pedacos; }
+  if (manual) await pedirNotificacoes();
+  manterTelaAcesa(true);
+  // total de passos para a porcentagem: dados + cada foto pendente + ficha, por vistoria; e total de bytes para o tempo restante
+  const fotosPend = {}; let total = 0; ENV.bytesTotal = 0; ENV.bytesEnviados = 0; ENV.amostras = []; ENV.vel = 0; ENV.total = pend.length; ENV.atual = 0;
+  for (const v of pend) { const fs = (await DB.fotosDe(v.id)).filter(f => !f.enviada); const vs = (await DB.videosDe(v.id)).filter(f => !f.enviado); const pedacos = vs.reduce((a, f) => a + Math.ceil(Math.max(1, f.blob.size - (f.enviadoBytes || 0)) / VIDEO_PEDACO), 0); fotosPend[v.id] = fs.length + pedacos; total += 2 + fs.length + pedacos;
+    ENV.bytesTotal += 60000 + fs.reduce((a, f) => a + Math.round((f.blob.size + (f.blobLimpo ? f.blobLimpo.size : 0)) * 1.37), 0) + vs.reduce((a, f) => a + Math.round(Math.max(0, f.blob.size - (f.enviadoBytes || 0)) * 1.37), 0); }
   let feito = 0;
   const setMsg = (m, incremento) => {
     if (incremento) feito += incremento;
     sincronizar.pct = Math.min(100, Math.round(feito / Math.max(1, total) * 100)); sincronizar.msg = m;
     if (V && V.status === 'enviando') { renderRodape(); }
-    if ($('#tela-lista').classList.contains('ativa')) { atualizarStatusSync(pend); $$('.card.lista .badge.st-enviando').forEach(b => b.textContent = `Enviando ${sincronizar.pct}%`); }
+    if ($('#tela-lista').classList.contains('ativa')) { atualizarStatusSync(pend); renderPainelEnvio(); $$('.card.lista .badge.st-enviando').forEach(b => b.textContent = `Enviando ${sincronizar.pct}%`); }
+    notificarEnvio(`Enviando ${ENV.atual} de ${ENV.total} · ${sincronizar.pct}%`, `${m}${textoRestante() ? ' · ' + textoRestante().split(' · ').slice(-1)[0] : ''}`, false);
   };
   try {
     for (const v0 of pend) {
-      const v = (V && V.id === v0.id) ? V : v0;
+      const v = (V && V.id === v0.id) ? V : v0; ENV.atual++;
       v.status = 'enviando'; v.erro = ''; await DB.put('vistorias', v); if (V === v) renderRodape(); setMsg(v.produtor.nome);
       try {
         const fotos = await DB.fotosDe(v.id); const videos = await DB.videosDe(v.id);
@@ -1363,7 +1583,8 @@ async function sincronizar(manual) {
       if (V === v) { try { renderVistoria(); } catch (e) { console.error(e); } }
     }
   } finally {
-    sincronizando = false; sincronizar.msg = ''; sincronizar.pct = 0;
+    sincronizando = false; sincronizar.msg = ''; sincronizar.pct = 0; renderPainelEnvio(); manterTelaAcesa(false);
+    notificarEnvio(okN === pend.length ? `✓ Envio concluído — ${okN} vistoria(s)` : `Envio terminou com erro — ${okN} de ${pend.length}`, okN === pend.length ? 'Todas as fichas foram enviadas e geradas.' : 'Abra o app e veja as vistorias marcadas com erro.', true);
   }
   if ($('#tela-lista').classList.contains('ativa')) renderLista(); else if (V) renderRodape();
   toast(okN === pend.length ? `${okN} vistoria(s) enviada(s) com sucesso ✓` : `${okN} de ${pend.length} enviada(s). Verifique os erros na lista.`, 4000);
