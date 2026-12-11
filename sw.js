@@ -1,5 +1,5 @@
 /* Service worker — mantém o app disponível offline */
-const VERSAO = 'vistorias-fumo-v1.7.0';
+const VERSAO = 'vistorias-fumo-v1.9.0';
 const ARQUIVOS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (ev) => {
@@ -33,4 +33,10 @@ self.addEventListener('fetch', (ev) => {
 
 self.addEventListener('message', (ev) => {
   if (ev.data === 'skipWaiting') self.skipWaiting();
+});
+
+// v1.9: toque na notificação de envio abre/foca o app
+self.addEventListener('notificationclick', (ev) => {
+  ev.notification.close();
+  ev.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((cs) => { const c = cs.find(x => 'focus' in x); if (c) return c.focus(); return self.clients.openWindow('./'); }));
 });
